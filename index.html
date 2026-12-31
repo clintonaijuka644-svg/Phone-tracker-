@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find My Phone | UNITED HQ</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101113;color:#fff;font-family:Arial,sans-serif}
+.topbar{height:58px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;background:#151619;border-bottom:1px solid #333}
+.brand{font-weight:900}.brand span{color:#c8102e}.back{color:#ddd;text-decoration:none;font-weight:700;font-size:11px}
+main{max-width:560px;margin:auto;padding:16px 12px 30px;text-align:center}
+h1{font-size:26px;margin:0}.sub{font-size:12px;color:#aaa}
+.card{background:#191a1e;border:1px solid #333;border-radius:12px;padding:14px;margin:12px 0;text-align:left}
+input{width:100%;padding:12px;border:1px solid #333;background:#222;color:#fff;border-radius:8px;margin:8px 0;font-size:15px}
+.btn{border:none;border-radius:8px;padding:13px 18px;font-weight:800;cursor:pointer;width:100%;font-size:15px;margin:6px 0}
+.btn.green{background:#39c98a;color:#000}.btn.red{background:#c8102e;color:#fff}.btn.grey{background:#222;color:#fff;border:1px solid #333}
+#map{height:300px;border-radius:12px;border:2px solid #333;margin:10px 0;background:#222}
+#status{font-size:13px;line-height:1.6}
+#status b{color:#ffcc00}
+.small{font-size:11px;color:#888;line-height:1.5}
+.badge{display:inline-block;background:#39c98a;color:#000;font-size:10px;padding:3px 8px;border-radius:20px;font-weight:900}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="brand">UNITED <span>HQ</span></div><a class="back" href="index.html">← HOME</a></header>
+<main>
+<h1>📍 Find My Phone</h1><p class="sub">Find your phone OR share live location with family — with permission only</p>
+
+<div class="card">
+ <span class="badge">✅ WITH PERMISSION ONLY</span>
+ <p class="small" style="margin:8px 0">This site can ONLY see location when the person opens it and taps ALLOW. It stops when they close the page. No secret tracking.</p>
+ <input id="myName" placeholder="Your name — e.g. Clinton" autocomplete="off">
+ <button type="button" class="btn green" id="findBtn">📍 FIND MY PHONE</button>
+ <button type="button" class="btn grey" id="shareBtn">🔗 SHARE MY LOCATION WITH FAMILY</button>
+ <button type="button" class="btn red" id="stopBtn" style="display:none">⏹ STOP SHARING</button>
+</div>
+
+<div id="map"></div>
+
+<div class="card" id="status">
+ <b>Status:</b> Not sharing yet.<br>
+ Tap FIND MY PHONE and allow location.
+</div>
+
+<div class="card">
+ <b>For Family / Friends — How it works:</b>
+ <p class="small">1. Send them your tracker link on WhatsApp<br>
+ 2. They open it, type their name, tap FIND MY PHONE<br>
+ 3. They tap ALLOW<br>
+ 4. You see them on the map while they keep the page open</p>
+ <button type="button" class="btn grey" id="copyLinkBtn">📋 COPY TRACKER LINK</button>
+</div>
+<p class="small">Tip: If location is not accurate, turn on GPS + WiFi + go outside. Inside a building it can be 50-100m off.</p>
+</main>
+
+<script>
+let map, marker, circle, watchId=null, myName="";
+
+function initMap(){
+ if(map) return;
+ map = L.map('map').setView([0.3476, 32.5825], 13); // Kampala default
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19}).addTo(map);
+}
+
+function updateStatus(lat, lng, acc){
+ document.getElementById('status').innerHTML =
+  `<b>✅ Live Location</b><br>
+   👤 Name: <b>${myName}</b><br>
+   📍 Lat: <b>${lat.toFixed(6)}</b> • Lng: <b>${lng.toFixed(6)}</b><br>
+   🎯 Accuracy: <b>~${Math.round(acc)} metres</b><br>
+   🕒 Updated: <b>${new Date().toLocaleTimeString()}</b><br>
+   <span style="color:#39c98a">Sharing while this page is open. Close page to stop.</span>`;
+}
+
+function onLocation(pos){
+ const lat=pos.coords.latitude, lng=pos.coords.longitude, acc=pos.coords.accuracy;
+ initMap();
+ map.setView([lat,lng], 16);
+ if(!marker){
+  marker=L.marker([lat,lng]).addTo(map).bindPopup(`<b>${myName}</b><br>Your phone is here`).openPopup();
+  circle=L.circle([lat,lng],{radius:acc,color:'#39c98a',fillOpacity:0.2}).addTo(map);
+ }else{
+  marker.setLatLng([lat,lng]);
+  circle.setLatLng([lat,lng]); circle.setRadius(acc);
+ }
+ updateStatus(lat,lng,acc);
+ // Save locally so if page refreshes you still see last location
+ try{ localStorage.setItem('lastLocation', JSON.stringify({name:myName,lat,lng,acc,time:Date.now()})); }catch(e){}
+}
+
+function onError(err){
+ let msg="Location blocked.";
+ if(err.code===1) msg="You tapped DENY. Tap FIND again and tap ALLOW to share.";
+ if(err.code===2) msg="Location not available. Turn on GPS / Location in phone settings.";
+ if(err.code===3) msg="Timed out. Try again outside.";
+ document.getElementById('status').innerHTML=`<b style="color:#ff7777">❌ ${msg}</b>`;
+}
+
+function startSharing(){
+ myName=document.getElementById('myName').value.trim()||'My Phone';
+ if(!('geolocation' in navigator)){
+  document.getElementById('status').innerHTML='<b style="color:#ff7777">❌ This phone / browser does not support location.</b>';
+  return;
+ }
+ document.getElementById('status').innerHTML='<b>⏳ Asking for permission... Tap ALLOW on the popup.</b>';
+ document.getElementById('stopBtn').style.display='block';
+ // Watch = updates live as you move
+ watchId=navigator.geolocation.watchPosition(onLocation, onError, {enableHighAccuracy:true, maximumAge:5000, timeout:10000});
+}
+
+document.getElementById('findBtn').addEventListener('click', startSharing);
+document.getElementById('shareBtn').addEventListener('click', function(){
+ startSharing();
+ // After 1 sec, open WhatsApp share with link
+ setTimeout(()=>{
+  const link=window.location.href;
+  const text=`Hi, I'm sharing my live location with you. Open this link and you'll see me on the map (only while I keep it open): ${link}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`,'_blank');
+ },800);
+});
+document.getElementById('stopBtn').addEventListener('click', function(){
+ if(watchId!==null) navigator.geolocation.clearWatch(watchId);
+ watchId=null;
+ this.style.display='none';
+ document.getElementById('status').innerHTML='<b>⏹ Stopped sharing.</b><br>Your location is no longer updating.';
+});
+document.getElementById('copyLinkBtn').addEventListener('click', function(){
+ const link=window.location.href;
+ if(navigator.clipboard) navigator.clipboard.writeText(link);
+ alert('Link copied! Send it on WhatsApp:\n'+link);
+});
+
+// Show last location if any
+window.addEventListener('DOMContentLoaded', ()=>{
+ initMap();
+ try{
+  const last=JSON.parse(localStorage.getItem('lastLocation')||'null');
+  if(last){
+   map.setView([last.lat,last.lng],15);
+   L.marker([last.lat,last.lng]).addTo(map).bindPopup(`Last seen: ${last.name}<br>${new Date(last.time).toLocaleString()}`);
+  }
+ }catch(e){}
+});
+</script>
+</body>
+</html>
